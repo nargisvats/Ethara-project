@@ -1,15 +1,26 @@
 # Ethara — Team Task Manager
 
-Full-stack team task manager with **signup / login**, **projects & teams**, **tasks** (assign, status, due dates), **dashboard** (status mix + overdue), and **role-based access control** (global **Admin** vs **Member**). Project owners manage their team; admins have full visibility.
+Ethara is a full-stack team productivity app for managing projects, teams, and tasks with role-based access control.
 
-## Repository layout
+- **Frontend:** React + Vite + Tailwind CSS
+- **Backend:** Express + Prisma + PostgreSQL
+- **Auth:** JWT-based login/sign-up with `ADMIN` and `MEMBER` roles
+- **Features:** projects, task boards, member invites, status tracking, overdue alerts, dashboards
 
-- `backend/` — Node.js **Express** REST API, **Prisma** + **PostgreSQL**, JWT auth, Zod validation  
-- `frontend/` — **React** (Vite) SPA with **Tailwind CSS v4**, responsive UI  
+## Repository structure
 
-## Quick start (local)
+- `backend/` — API service
+  - Prisma schema and migrations
+  - Express routes, authentication, authorization, and validations
+- `frontend/` — React SPA
+  - Pages for login, signup, dashboard, projects, tasks, and settings
+  - API client, auth context, UI components
+- `docker-compose.yml` — local PostgreSQL development database
+- `render.yaml` — optional Render deployment blueprint
 
-### 1. Database
+## Local development
+
+### 1. Start the database
 
 From the repo root:
 
@@ -17,9 +28,9 @@ From the repo root:
 docker compose up -d
 ```
 
-This starts PostgreSQL on **`localhost:5433`** (mapped from container port 5432; avoids clashes with a local Postgres on 5432). User/password/db: `postgres` / `postgres` / `teamtasks`.
+This launches PostgreSQL on `localhost:5433`.
 
-### 2. Backend
+### 2. Backend setup
 
 ```bash
 cd backend
@@ -30,9 +41,10 @@ npm run db:seed
 npm run dev
 ```
 
-API: `http://localhost:4000` · Health: `GET /health`
+- Backend URL: `http://localhost:4000`
+- Health check: `GET /health`
 
-### 3. Frontend
+### 3. Frontend setup
 
 ```bash
 cd frontend
@@ -40,78 +52,134 @@ npm install
 npm run dev
 ```
 
-App: `http://localhost:5173` — Vite proxies `/api` to the backend.
+- Frontend URL: `http://localhost:5173`
+- Vite proxies `/api` to `http://localhost:4000`
 
-### Demo accounts (after seed)
+### Demo accounts
 
-| Email | Password | Role |
-|-------|----------|------|
-| `admin@demo.local` | `Admin123!` | Admin |
-| `member@demo.local` | `Member123!` | Member |
+After seeding, use:
 
-New signups are **Member** by default.
+- `admin@demo.local` / `Admin123!` — Admin
+- `member@demo.local` / `Member123!` — Member
 
-## Railway deployment (required for submission)
+New signups are created as `MEMBER`.
+
+## Backend environment variables
+
+Create `backend/.env` from `.env.example` and set:
+
+```env
+DATABASE_URL="postgresql://postgres:postgres@localhost:5433/teamtasks?schema=public"
+JWT_SECRET="your-long-random-secret"
+PORT=4000
+FRONTEND_URL="http://localhost:5173"
+```
+
+## Frontend environment variables
+
+Create `frontend/.env` or use `.env.example`.
+
+```env
+VITE_API_URL=http://localhost:4000
+```
+
+For production, set `VITE_API_URL` to your deployed backend endpoint.
+
+## API reference
+
+### Auth
+
+- `POST /api/auth/register`
+  - Body: `{ email, password, name }`
+- `POST /api/auth/login`
+  - Body: `{ email, password }`
+- `GET /api/auth/me`
+- `PATCH /api/auth/me`
+  - Body: `{ name }`
+- `PATCH /api/auth/password`
+  - Body: `{ currentPassword, newPassword }`
+
+### Projects
+
+- `GET /api/projects` — list owned / joined projects
+- `POST /api/projects` — create a project
+- `GET /api/projects/:id` — project details with members and tasks
+- `PATCH /api/projects/:id` — update project (owner/admin)
+- `DELETE /api/projects/:id` — delete project (owner/admin)
+- `POST /api/projects/:id/members` — add project member by email
+- `DELETE /api/projects/:id/members/:userId` — remove project member
+
+### Tasks
+
+- `GET /api/projects/:projectId/tasks` — list tasks for one project
+- `POST /api/projects/:projectId/tasks` — create a task
+- `GET /api/tasks` — list all accessible tasks
+- `GET /api/tasks/:taskId` — get task details
+- `PATCH /api/tasks/:taskId` — update a task
+- `DELETE /api/tasks/:taskId` — delete a task
+
+### Dashboard
+
+- `GET /api/dashboard` — aggregated task stats and overdue summary
+
+> All authenticated requests require `Authorization: Bearer <token>`.
+
+## Deployment on Render
 
 ### Backend service
 
-1. New **Railway** project → **Deploy from GitHub** (this repo).  
-2. Add **PostgreSQL** plugin; copy its **`DATABASE_URL`** into the backend service variables.  
-3. Set service **root directory** to `backend`.  
-4. Variables: `JWT_SECRET` (long random string), `FRONTEND_URL` (your frontend origin, e.g. `https://your-app.vercel.app` or second Railway URL).  
-5. **Build**: `npm install` (postinstall runs `prisma generate`).  
-6. **Start**: `npx prisma migrate deploy && node src/server.js` (or `npm start` after adding migrate to release command in Railway).  
-7. **Release command** (recommended on Railway): `npx prisma migrate deploy`  
-8. **Start command**: `npm start`  
+Use these values for the backend service:
 
-Run seed once from Railway shell if you want demo users: `npm run db:seed`
+- **Root Directory:** `backend`
+- **Build Command:** `npm install`
+- **Start Command:** `npx prisma migrate deploy && npm start`
+- **Environment Variables:**
+  - `DATABASE_URL`
+  - `JWT_SECRET`
+  - `FRONTEND_URL`
+  - `PORT=4000`
+  - `NODE_ENV=production`
 
 ### Frontend service
 
-1. Second Railway service (or Vite static host) with **root** `frontend`.  
-2. Build: `npm install && npm run build`  
-3. Set **`VITE_API_URL`** to your **public backend URL** (e.g. `https://your-api.up.railway.app`) **before** build, or use same-origin if you serve the SPA from the API (see below).
+- **Root Directory:** `frontend`
+- **Build Command:** `npm install && npm run build`
+- **Publish Directory:** `dist`
+- **Environment Variables:**
+  - `VITE_API_URL=<backend public URL>`
 
-### Optional: single URL (API serves SPA)
+### Render notes
 
-Build the frontend, then start the API with:
+- Ensure `DATABASE_URL` is configured for the backend service
+- Ensure `JWT_SECRET` is set to a strong secret
+- After backend is deployed, update `FRONTEND_URL` and `VITE_API_URL` to real Render URLs
 
-`SERVE_STATIC=../frontend/dist` (path relative to `backend` cwd on the server — adjust in Railway to the actual built `dist` path).
+## Notes
 
-Ensure `FRONTEND_URL` matches the public URL users open in the browser.
+- The backend uses PostgreSQL via Prisma
+- New users are assigned the `MEMBER` role by default
+- Project owners and admins have privileged access
+- The frontend uses React Router and an auth token stored in localStorage
 
-## API overview
+## Available scripts
 
-| Method | Path | Notes |
-|--------|------|--------|
-| POST | `/api/auth/register` | Body: `email`, `password`, `name` |
-| POST | `/api/auth/login` | Returns JWT |
-| GET | `/api/auth/me` | Bearer token |
-| PATCH | `/api/auth/me` | Update display `name` |
-| PATCH | `/api/auth/password` | Body: `currentPassword`, `newPassword` |
-| GET/POST | `/api/projects` | List (optional `?q=` name search) / create (creator = owner) |
-| GET/PATCH/DELETE | `/api/projects/:id` | Owner or admin |
-| POST/DELETE | `/api/projects/:id/members` | Owner or admin; add by `email` |
-| POST | `/api/projects/:id/tasks` | Body: `title`, optional `description`, `status`, `priority` (`LOW`/`MEDIUM`/`HIGH`), `dueDate`, `assigneeId` |
-| GET | `/api/tasks` | List tasks across accessible projects |
-| GET | `/api/tasks/:taskId` | Get a single task, project access required |
-| PATCH/DELETE | `/api/tasks/:taskId` | Members update fields including `priority`; delete: owner/admin or creator |
+### Backend
 
-`Authorization: Bearer <token>` on all `/api/*` except register/login.
+```bash
+npm run dev
+npm start
+npm run db:migrate
+npm run db:seed
+```
 
-## Submission checklist
+### Frontend
 
-- [ ] Live URL (Railway)  
-- [ ] GitHub repo link  
-- [ ] This README  
-- [ ] 2–5 minute demo video  
-
-## Tech choices
-
-- **PostgreSQL** for relational data (users ↔ projects ↔ members ↔ tasks).  
-- **JWT** for stateless auth.  
-- **RBAC**: `ADMIN` sees all projects; `MEMBER` sees owned or joined projects. Project **owners** manage membership and project lifecycle regardless of global role (unless you only use admin-owned projects — both patterns are supported).
+```bash
+npm run dev
+npm run build
+npm run preview
+```
 
 ## License
 
-MIT (adjust for your course / organization if needed).
+MIT
